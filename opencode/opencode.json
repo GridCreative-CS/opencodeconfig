@@ -34,9 +34,9 @@
     },
     "localllm27b": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "Local LLM 27B (vllm @ 192.168.0.5:8001)",
+      "name": "Local LLM 27B (vllm @ 192.168.0.5)",
       "options": {
-        "baseURL": "http://192.168.0.5:8001/v1",
+        "baseURL": "http://192.168.0.5:8000/v1",
         "timeout": false,
         "chunkTimeout": 3600000
       },

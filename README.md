@@ -14,7 +14,7 @@ opencode/
 "Using" this repo means making OpenCode load the contents of `opencode/` as its global config. There are three ways to do that, below.
 
 > [!IMPORTANT]
-> This config targets **local vLLM servers** on an NVIDIA DGX Spark (`192.168.0.5`, OpenAI-compatible; see [spark_model_installation_instructions.md](spark_model_installation_instructions.md)) and **disables every cloud provider**. Out of the box it only works if that machine is reachable and serving `nvidia/Qwen3.6-35B-A3B-NVFP4` on port `8000` (the default model); a second instance on `:8001` optionally serves `nvidia/Qwen3.6-27B-NVFP4` — see [The two local models](#the-two-local-models). To use a different model/provider, edit `opencode/opencode.json` (each model id appears in three places).
+> This config targets a **local vLLM server** on an NVIDIA DGX Spark (`192.168.0.5:8000`, OpenAI-compatible; see [spark_model_installation_instructions.md](spark_model_installation_instructions.md)) and **disables every cloud provider**. Out of the box it only works if that machine is reachable and serving one of the two models — `nvidia/Qwen3.6-35B-A3B-NVFP4` (the default) or `nvidia/Qwen3.6-27B-NVFP4`, **one at a time** — see [The two local models](#the-two-local-models). To use a different model/provider, edit `opencode/opencode.json` (each model id appears in three places).
 
 ## Prerequisites
 
@@ -115,20 +115,21 @@ Restart OpenCode after any change to `opencode.json`, `tui.json`, `AGENTS.md`, o
 
 ## The two local models
 
-`opencode.json` defines one provider per vLLM instance on the Spark (full server-side setup — image, model downloads, launch commands, reboot persistence — in [spark_model_installation_instructions.md](spark_model_installation_instructions.md)):
+`opencode.json` defines one provider per model, but both point at the **same endpoint** — the Spark serves **one model at a time** on port 8000, and which one is a server-side choice (switching, image, model downloads, reboot persistence: [spark_model_installation_instructions.md](spark_model_installation_instructions.md)):
 
 | Provider | OpenCode model id | Endpoint | Notes |
 | --- | --- | --- | --- |
 | `localllm` | `localllm/nvidia/Qwen3.6-35B-A3B-NVFP4` | `192.168.0.5:8000` | Default (`model` / `small_model`). MoE, ~3B active params → fast decode. |
-| `localllm27b` | `localllm27b/nvidia/Qwen3.6-27B-NVFP4` | `192.168.0.5:8001` | Opt-in. Dense — every token reads all 27B params, so decode is noticeably slower than the 35B. |
+| `localllm27b` | `localllm27b/nvidia/Qwen3.6-27B-NVFP4` | `192.168.0.5:8000` | Served *instead of* the 35B. Dense — every token reads all 27B params, so decode is noticeably slower. |
 
-To use the 27B (the `:8001` instance must be running, or requests fail with model-not-found):
+To use the 27B:
 
+- **Switch the Spark to it first** — `docker stop vllm-qw36-35b && docker start vllm-qw36-27b` (see the install doc). Requests for a model the server isn't running fail with model-not-found.
 - **In the TUI:** type `/models` and pick **Qwen3.6-27B-NVFP4** under "Local LLM 27B". OpenCode remembers the last-used model across sessions.
 - **One-off, non-interactive:** `opencode run -m localllm27b/nvidia/Qwen3.6-27B-NVFP4 "your prompt"`
 - **As the default:** set `model` (and `small_model`) in `opencode.json` to `localllm27b/nvidia/Qwen3.6-27B-NVFP4` and restart OpenCode.
 
-The subagents (`agents/*.md`) pin their own model in frontmatter — currently the 35B — so switching the main model does not switch them.
+The subagents (`agents/*.md`) pin their own model in frontmatter — currently the 35B — so they only work while the Spark serves the 35B; switch back (or repoint them) before using them.
 
 ## Updating
 

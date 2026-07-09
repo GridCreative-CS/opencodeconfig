@@ -1,6 +1,6 @@
 # Spark Model Installation Instructions
 
-Launch the vLLM OpenAI-compatible servers on the Spark. Two instances: the 35B on host port **8000** (provider `localllm` in `opencode/opencode.json`) and the 27B on host port **8001** (provider `localllm27b`). Run either alone or both together — see [Running both at once](#running-both-at-once).
+Launch the vLLM OpenAI-compatible server on the Spark. Two model options below, both serving on host port **8000** — they run **one at a time**, never together (see [Switching models](#switching-models)). Whichever is running is what both providers in `opencode/opencode.json` (`localllm`, `localllm27b`) reach; select the matching model in OpenCode.
 
 ssh into the machine:
 `ssh dcs@192.168.0.5`
@@ -74,12 +74,12 @@ docker run -d --name vllm-qw36-27b \
   --restart unless-stopped \
   --gpus all --ipc=host \
   -e HF_HUB_OFFLINE=1 \
-  -p 8001:8001 \
+  -p 8000:8000 \
   -v ~/.cache/huggingface:/root/.cache/huggingface \
   vllm/vllm-openai:nightly \
   nvidia/Qwen3.6-27B-NVFP4 \
   --host 0.0.0.0 \
-  --port 8001 \
+  --port 8000 \
   --tensor-parallel-size 1 \
   --trust-remote-code \
   --kv-cache-dtype fp8 \
@@ -101,19 +101,31 @@ Same image and flags as the 35B, with these differences:
 
 - **No `--moe-backend marlin`** — dense model, there are no MoE layers.
 - **No `--speculative-config`** — this checkpoint ships no MTP weights, so MTP speculative decoding isn't available (NVIDIA's card omits it too).
-- **KV cache is ~4× heavier per token** — 16 full-attention layers (of 64; hybrid 3:1 Gated DeltaNet) × 4 KV heads × head-dim 256 ≈ 32 KB/token at fp8, so a full 262144-token sequence ≈ 8 GB. At `--gpu-memory-utilization 0.4` expect roughly a ~850K-token pool ≈ **~3× concurrency at full 256K context** (vs 13.5× on the 35B) — still ample for single-session use; raise to `0.5` if you want all 4 seqs at full context. Verify after boot: `curl -s localhost:8001/metrics | grep kvcache_max_concurrency`.
+- **KV cache is ~4× heavier per token** — 16 full-attention layers (of 64; hybrid 3:1 Gated DeltaNet) × 4 KV heads × head-dim 256 ≈ 32 KB/token at fp8, so a full 262144-token sequence ≈ 8 GB. At `--gpu-memory-utilization 0.4` expect roughly a ~850K-token pool ≈ **~3× concurrency at full 256K context** (vs 13.5× on the 35B) — still ample for single-session use; raise to `0.5` if you want all 4 seqs at full context. Verify after boot: `curl -s localhost:8000/metrics | grep kvcache_max_concurrency`.
 - **First launch:** weights must already be in the HF cache (`HF_HUB_OFFLINE=1`) — run `hf download nvidia/Qwen3.6-27B-NVFP4` once beforehand (see [Choosing and downloading models](#choosing-and-downloading-models)).
-- **Port 8001 end to end:** `--port 8001` and `-p 8001:8001` — the 27B serves on 8001 everywhere, matching the `localllm27b` provider.
+- **Same port as the 35B:** both serve on 8000 — stop the 35B before starting this one (see [Switching models](#switching-models)).
 
-## Running both at once
+## Switching models
 
-The 128 GB unified memory fits both: each instance is capped at its `--gpu-memory-utilization` × 128 GB, so 0.4 + 0.4 ≈ 102 GB total, leaving ~26 GB for the OS. To run them side by side:
+The two instances **cannot run together**: each claims 40% of the ~121.7 GiB the GPU sees, and vLLM refuses to start unless its whole budget is *free* at startup (`ValueError: Free memory on device … is less than desired GPU memory utilization`) — with one model already holding its ~49 GiB next to the ~30 GiB idle kernel/driver baseline, there is no room for a second. They also both bind port 8000. Switch by stopping one and starting the other (containers persist across stops; `docker start` reuses them as created):
 
-- **No edits needed** — the commands above already publish distinct host ports (35B → 8000, 27B → 8001); launch them as written.
-- **Start them sequentially when launching manually** — wait for `Application startup complete` before launching the second, so the startup memory profiling of one doesn't race the other's allocation. (After a reboot the restart policy starts both together — see [Surviving reboots and power loss](#surviving-reboots-and-power-loss).)
-- **They share the GPU** — an idle model costs only memory, but when both decode at the same time they split compute and the ~273 GB/s memory bandwidth, so each slows down. For single-user use (one model active at a time) this is a non-issue.
-- **Keep the utilization sum ≤ ~0.8** — the OS lives in the same memory pool.
-- **Optional rebalance:** the 35B doesn't need its 13.5× headroom. `0.35` for the 35B (still ≈10× at 256K) and `0.45` for the 27B (≈4× at 256K, fully covering `--max-num-seqs 4`) spends the same 102 GB better.
+```bash
+docker stop vllm-qw36-35b && docker start vllm-qw36-27b   # 35B -> 27B
+docker stop vllm-qw36-27b && docker start vllm-qw36-35b   # 27B -> 35B
+```
+
+Startup takes a few minutes — watch it with the [health check](#health-check). In OpenCode, pick the model matching what's serving (`/models`); both providers point at this same endpoint.
+
+## Health check
+
+Tail a container's log — a healthy instance ends its startup with `Application startup complete` and from then on logs the incoming requests:
+
+```bash
+docker logs vllm-qw36-35b 2>&1 | tail -n 40
+docker logs vllm-qw36-27b 2>&1 | tail -n 40
+```
+
+Startup (weight loading + kernel JIT) takes a few minutes — a tail still showing loading progress means it's booting, not stuck. A crash shows up as a Python traceback, or as a fresh startup banner mid-log (the restart policy relaunching it).
 
 ## Surviving reboots and power loss
 
@@ -123,7 +135,7 @@ Both run commands carry `--restart unless-stopped`, so after a power cut (or any
 - **Retrofit running containers without recreating them:** `docker update --restart unless-stopped vllm-qw36-35b vllm-qw36-27b`.
 - **The Docker daemon itself must be boot-enabled** — default on DGX OS; verify with `systemctl is-enabled docker`.
 - **No network needed at boot:** `HF_HUB_OFFLINE=1` plus the mounted HF cache means weights load from disk.
-- **Joint boots can undersize the KV pools slightly:** after a reboot both containers start concurrently. That can't over-commit memory — each cap is `--gpu-memory-utilization` × *total* memory, and 0.4 + 0.4 fits — but each instance measures *free* memory while the other is still loading, so one may end up with a smaller-than-nominal KV pool. If `kvcache_max_concurrency` looks low after a power cycle, `docker restart` one container at a time.
+- **Only the model that was running comes back.** `unless-stopped` remembers per-container state: the one that was up resumes after boot; the one you `docker stop`ped stays stopped. The two never both start at boot — matching the one-at-a-time rule.
 
 ## Flag reference
 
@@ -132,14 +144,14 @@ Documents the 35B command; all shared flags apply to the 27B unchanged.
 - **`--restart unless-stopped`** — auto-start on boot after a reboot/power loss; a manual `docker stop` still sticks (see [Surviving reboots and power loss](#surviving-reboots-and-power-loss))
 - **`--gpus all --ipc=host`** — expose all GPUs; share host IPC namespace (needed for NCCL/tensor-parallel shared memory)
 - **`-e HF_HUB_OFFLINE=1`** — don't hit the Hugging Face Hub at startup; use only the local cache
-- **`-p 8000:8000` / `-p 8001:8001`** — publish the OpenAI-compatible API; 8000 = 35B, 8001 = 27B (`--port` sets the matching in-container port)
+- **`-p 8000:8000`** — publish the OpenAI-compatible API on port 8000 (both models — they alternate on it, never together)
 - **`-v ~/.cache/huggingface:...`** — mount the host's HF cache so model weights aren't re-downloaded
 - **`--tensor-parallel-size 1`** — no tensor-parallel sharding — single GPU
 - **`--trust-remote-code`** — allow model-provided custom code (required for some architectures)
 - **`--kv-cache-dtype fp8`** — store the KV cache in fp8 to cut memory use
 - **`--attention-backend flashinfer`** — use FlashInfer for attention kernels
 - **`--moe-backend marlin`** — use Marlin kernels for the MoE layers
-- **`--gpu-memory-utilization 0.4`** — cap vLLM to 40% of GPU memory
+- **`--gpu-memory-utilization 0.4`** — cap the instance to 40% of the ~121.7 GiB the GPU sees; vLLM refuses to boot unless that much is currently *free*, which is why only one model runs at a time (see [Switching models](#switching-models))
 - **`--max-model-len 262144`** — max context length (256K tokens)
 - **`--max-num-seqs 4`** — max concurrent sequences
 - **`--max-num-batched-tokens 8192`** — max tokens per batching step

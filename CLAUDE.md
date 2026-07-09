@@ -28,7 +28,7 @@ There is no build, lint, or test step. OpenCode loads config and tools from the 
 
 ## Architecture: everything here is shaped by one constraint
 
-The model is a **local, sequential LLM** (`nvidia/Qwen3.6-35B-A3B-NVFP4` served by vllm on a DGX Spark at `192.168.0.5:8000`, OpenAI-compatible; a second vllm instance can serve `nvidia/Qwen3.6-27B-NVFP4` on `:8001` — see `spark_model_installation_instructions.md` for the server side). `opencode.json` disables every cloud provider and enables only the local providers `localllm` and `localllm27b`. Three design decisions follow from this and should be preserved when editing:
+The model is a **local, sequential LLM** (`nvidia/Qwen3.6-35B-A3B-NVFP4` served by vllm on a DGX Spark at `192.168.0.5:8000`, OpenAI-compatible; the Spark can alternately serve `nvidia/Qwen3.6-27B-NVFP4` on the same port — one model at a time, never both — see `spark_model_installation_instructions.md` for the server side). `opencode.json` disables every cloud provider and enables only the local providers `localllm` and `localllm27b`. Three design decisions follow from this and should be preserved when editing:
 
 1. **Aggressive delegation to read-only subagents** (`AGENTS.md`). Because context is expensive and the model is sequential, any exploration needing >3 reads or >2 greps is pushed to a subagent. The three subagents in `agents/` are all read-only (`edit: deny`, `write: false`) and each has a narrow remit:
    - `investigator` — general multi-file/multi-grep questions, returns a compact report.
@@ -48,4 +48,4 @@ The served model's name appears in **three places per provider**, and all must m
 2. the top-level `model`/`small_model` (`localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`),
 3. each `agents/*.md` frontmatter (`model: localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`).
 
-If you change the served model, update all three sites — they desync silently (a stale id surfaces only as a model-not-found error at request time). The same rule applies to the second provider `localllm27b` (`nvidia/Qwen3.6-27B-NVFP4` at `192.168.0.5:8001`), and to the untracked `local/` home overlay, whose ids must instead match the *home* server.
+If you change the served model, update all three sites — they desync silently (a stale id surfaces only as a model-not-found error at request time). The same rule applies to the second provider `localllm27b` (`nvidia/Qwen3.6-27B-NVFP4`, served alternately on the same `192.168.0.5:8000`), and to the untracked `local/` home overlay, whose ids must instead match the *home* server.
