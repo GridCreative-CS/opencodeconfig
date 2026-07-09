@@ -28,7 +28,7 @@ There is no build, lint, or test step. OpenCode loads config and tools from the 
 
 ## Architecture: everything here is shaped by one constraint
 
-The model is a **local, sequential LLM** (Qwen3-Coder-Next served by vllm at `192.168.0.5:8000`, OpenAI-compatible). `opencode.json` disables every cloud provider and enables only `localllm`. Three design decisions follow from this and should be preserved when editing:
+The model is a **local, sequential LLM** (`nvidia/Qwen3.6-35B-A3B-NVFP4` served by vllm on a DGX Spark at `192.168.0.5:8000`, OpenAI-compatible; a second vllm instance can serve `nvidia/Qwen3.6-27B-NVFP4` on `:8001` — see `spark_model_installation_instructions.md` for the server side). `opencode.json` disables every cloud provider and enables only the local providers `localllm` and `localllm27b`. Three design decisions follow from this and should be preserved when editing:
 
 1. **Aggressive delegation to read-only subagents** (`AGENTS.md`). Because context is expensive and the model is sequential, any exploration needing >3 reads or >2 greps is pushed to a subagent. The three subagents in `agents/` are all read-only (`edit: deny`, `write: false`) and each has a narrow remit:
    - `investigator` — general multi-file/multi-grep questions, returns a compact report.
@@ -38,8 +38,14 @@ The model is a **local, sequential LLM** (Qwen3-Coder-Next served by vllm at `19
 
 2. **Edit-over-Write and heredoc-for-config rules** (`AGENTS.md`). The local runtime's tool-call parser mangles dense special-character payloads (XML/JSON/YAML), surfacing as `Invalid input: expected string, received undefined` on the `content` field, or silent truncation of large Write calls. Hence: prefer Edit's small hunks; write heavy-syntax files via `bash` quoted heredocs. This guidance exists because of the model, not as generic style — keep it if you touch `AGENTS.md`.
 
-3. **The custom `list` tool** (`tools/list.ts`). OpenCode has no built-in `list`/`ls` tool, but Qwen3-Coder-Next keeps emitting calls to one. This tool satisfies those calls. The convention for any tool here: a default export object with `description` + `args` + `execute(args, ctx)`; the **filename becomes the tool id**; resolve relative paths against `ctx.directory`.
+3. **The custom `list` tool** (`tools/list.ts`). OpenCode has no built-in `list`/`ls` tool, but the local Qwen models keep emitting calls to one (first observed with the previously-served Qwen3-Coder-Next). This tool satisfies those calls. The convention for any tool here: a default export object with `description` + `args` + `execute(args, ctx)`; the **filename becomes the tool id**; resolve relative paths against `ctx.directory`.
 
 ## Known gotcha
 
-The local model is referenced by three different identifiers across the config: `Qwen/Qwen3-Coder-Next-FP8` (the declared model key in `opencode.json`'s provider block), `localllm/mlx-community/Qwen3-Coder-Next-6bit` (the top-level `model`/`small_model`), and `localllm/qwen/qwen3-coder-next` (each `agents/*.md`). For an OpenAI-compatible provider the segment after `localllm/` is passed through to the vllm server, so these must match what that server actually serves. If you change the served model, update all three sites.
+The served model's name appears in **three places per provider**, and all must match what the vllm server actually serves — for an OpenAI-compatible provider, everything after the provider id (`localllm/`) is passed through to the server verbatim:
+
+1. the model key in the provider's `models` block in `opencode.json` (`nvidia/Qwen3.6-35B-A3B-NVFP4`),
+2. the top-level `model`/`small_model` (`localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`),
+3. each `agents/*.md` frontmatter (`model: localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`).
+
+If you change the served model, update all three sites — they desync silently (a stale id surfaces only as a model-not-found error at request time). The same rule applies to the second provider `localllm27b` (`nvidia/Qwen3.6-27B-NVFP4` at `192.168.0.5:8001`), and to the untracked `local/` home overlay, whose ids must instead match the *home* server.

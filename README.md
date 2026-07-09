@@ -14,7 +14,7 @@ opencode/
 "Using" this repo means making OpenCode load the contents of `opencode/` as its global config. There are three ways to do that, below.
 
 > [!IMPORTANT]
-> This config targets a **local vLLM server** (`192.168.0.5:8000`, OpenAI-compatible) and **disables every cloud provider**. It currently runs on the local NVIDIA DGX Spark. Out of the box it only works if that server is reachable and serving `nvidia/Qwen3.6-35B-A3B-NVFP4`. To use a different model/provider, edit `opencode/opencode.json` (the model id appears in three places).
+> This config targets **local vLLM servers** on an NVIDIA DGX Spark (`192.168.0.5`, OpenAI-compatible; see [spark_model_installation_instructions.md](spark_model_installation_instructions.md)) and **disables every cloud provider**. Out of the box it only works if that machine is reachable and serving `nvidia/Qwen3.6-35B-A3B-NVFP4` on port `8000` (the default model); a second instance on `:8001` optionally serves `nvidia/Qwen3.6-27B-NVFP4` — see [The two local models](#the-two-local-models). To use a different model/provider, edit `opencode/opencode.json` (each model id appears in three places).
 
 ## Prerequisites
 
@@ -112,6 +112,23 @@ Launch `opencode` and confirm:
 - The custom `list` tool works (it satisfies `ls`-style tool calls).
 
 Restart OpenCode after any change to `opencode.json`, `tui.json`, `AGENTS.md`, or any file under `agents/` or `tools/` — config and tools are loaded at startup.
+
+## The two local models
+
+`opencode.json` defines one provider per vLLM instance on the Spark (launch commands in [spark_model_installation_instructions.md](spark_model_installation_instructions.md)):
+
+| Provider | OpenCode model id | Endpoint | Notes |
+| --- | --- | --- | --- |
+| `localllm` | `localllm/nvidia/Qwen3.6-35B-A3B-NVFP4` | `192.168.0.5:8000` | Default (`model` / `small_model`). MoE, ~3B active params → fast decode. |
+| `localllm27b` | `localllm27b/nvidia/Qwen3.6-27B-NVFP4` | `192.168.0.5:8001` | Opt-in. Dense — every token reads all 27B params, so decode is noticeably slower than the 35B. |
+
+To use the 27B (the `:8001` instance must be running, or requests fail with model-not-found):
+
+- **In the TUI:** type `/models` and pick **Qwen3.6-27B-NVFP4** under "Local LLM 27B". OpenCode remembers the last-used model across sessions.
+- **One-off, non-interactive:** `opencode run -m localllm27b/nvidia/Qwen3.6-27B-NVFP4 "your prompt"`
+- **As the default:** set `model` (and `small_model`) in `opencode.json` to `localllm27b/nvidia/Qwen3.6-27B-NVFP4` and restart OpenCode.
+
+The subagents (`agents/*.md`) pin their own model in frontmatter — currently the 35B — so switching the main model does not switch them.
 
 ## Updating
 

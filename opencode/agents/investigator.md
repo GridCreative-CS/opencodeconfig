@@ -1,7 +1,7 @@
 ---
 description: Use this agent to investigate questions about the codebase that would require reading multiple files, running several searches, or tracing data flow across services. Returns a concise summary so the primary agent's context stays clean. Invoke it whenever understanding something would take more than 3 file reads or 2 greps. Read-only.
 mode: subagent
-model: localllm/qwen/qwen3-coder-next
+model: localllm/nvidia/Qwen3.6-35B-A3B-NVFP4
 temperature: 0.2
 permission:
   edit: deny
