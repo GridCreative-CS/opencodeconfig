@@ -19,7 +19,7 @@ opencode/
 ## Prerequisites
 
 - [Install OpenCode](https://opencode.ai/docs/) (the `opencode` CLI).
-- A reachable model provider (see the note above).
+- A reachable model provider. For the DGX Spark that backs this config, [spark_model_installation_instructions.md](spark_model_installation_instructions.md) is the server-side manual: Docker image, downloading model weights from Hugging Face, model-choice rules of thumb, the vLLM launch commands for both models, and making them survive reboots.
 - This repo cloned somewhere stable, e.g. `~/Projects/opencodeconfig`.
 
 ## Where OpenCode looks for global config
@@ -115,7 +115,7 @@ Restart OpenCode after any change to `opencode.json`, `tui.json`, `AGENTS.md`, o
 
 ## The two local models
 
-`opencode.json` defines one provider per vLLM instance on the Spark (launch commands in [spark_model_installation_instructions.md](spark_model_installation_instructions.md)):
+`opencode.json` defines one provider per vLLM instance on the Spark (full server-side setup — image, model downloads, launch commands, reboot persistence — in [spark_model_installation_instructions.md](spark_model_installation_instructions.md)):
 
 | Provider | OpenCode model id | Endpoint | Notes |
 | --- | --- | --- | --- |
