@@ -34,6 +34,7 @@ When picking a model:
 - **Weight-memory rule of thumb:** unquantized (bf16) is ~2 GB per billion parameters — a 27B model is ~54 GB of weights. A 4-bit quantization cuts that to ~0.5 GB per billion: a 30B model lands at 15 GB *and change* (the change = quantization scales plus embeddings/some layers kept in higher precision). 4-bit costs a little quality, but **NVFP4 is a very good 4-bit scheme** — the degradation is small.
 - **Weights aren't the whole memory budget:** long contexts claim their own big chunk as KV cache — e.g. one full 262144-token sequence is ~8 GB on the 27B (see its KV sizing bullet below). A model that "fits easily" by weights can still get tight once real sessions grow; that's what `--gpu-memory-utilization` reserves room for.
 - **MoE (mixture-of-experts) models are ideal for the Spark:** decode speed is bound by the ~273 GB/s unified-memory bandwidth, because every generated token re-reads the model's active weights. A dense 27B re-reads all ~14 GB (NVFP4) per token; the 35B-A3B MoE re-reads only its ~3B active parameters (~2 GB) — so it decodes several times faster despite being the "bigger" model.
+- **Less quantization is also an option:** `Qwen/Qwen3.6-35B-A3B-FP8` (Qwen-published) is a proper candidate too — FP8 keeps slightly more accuracy than NVFP4, but at ~1 GB per billion parameters the weight footprint roughly doubles, and with it the active bytes re-read per token — so decode is slower. The bigger weights also leave less of the memory budget for KV cache, so the full 262144-token window needs more headroom: expect to raise `--gpu-memory-utilization` above the 0.4 used here.
 
 ## nvidia/Qwen3.6-35B-A3B-NVFP4 (MoE)
 
@@ -116,6 +117,8 @@ docker stop vllm-qw36-27b && docker start vllm-qw36-35b   # 27B -> 35B
 
 Startup takes a few minutes — watch it with the [health check](#health-check). In OpenCode, pick the model matching what's serving (`/models`); both providers point at this same endpoint.
 
+> **A more flexible switcher — ollama/llama.cpp:** ollama (llama.cpp underneath) loads and unloads models on demand, so switching stops being a stop/start dance. The cost: llama.cpp runs GGUF-format weights, which forfeits the Blackwell-optimized NVFP4 efficiency and probably MTP speculative decoding too — expect slower serving than this vLLM setup.
+
 ## Health check
 
 Tail a container's log — a healthy instance ends its startup with `Application startup complete` and from then on logs the incoming requests:
@@ -136,6 +139,10 @@ Both run commands carry `--restart unless-stopped`, so after a power cut (or any
 - **The Docker daemon itself must be boot-enabled** — default on DGX OS; verify with `systemctl is-enabled docker`.
 - **No network needed at boot:** `HF_HUB_OFFLINE=1` plus the mounted HF cache means weights load from disk.
 - **Only the model that was running comes back.** `unless-stopped` remembers per-container state: the one that was up resumes after boot; the one you `docker stop`ped stays stopped. The two never both start at boot — matching the one-at-a-time rule.
+
+## Getting help
+
+Claude Code or GPT can do the heavy lifting on an installation like this — but press them to work from the latest information (current model card, vLLM docs and release notes), not from memory or old write-ups: this stack moves fast, and a two-month-old article may be completely outdated.
 
 ## Flag reference
 
