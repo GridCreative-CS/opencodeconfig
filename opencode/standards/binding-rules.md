@@ -5,10 +5,13 @@ Architecture wiki remains the human source of truth; this digest is the agent-re
 enforceable subset. Version reference: this file's git history in the opencodeconfig
 repo. No automated drift detection yet (accepted limitation) — re-check this digest
 against the wiki quarterly, manually. Rules marked [MECH] are also enforced mechanically
-(tools/workcheck.ts or command steps); if you edit one here, update those inlines in the
-same change.
+(tools/workcheck.ts or command steps; regression tests in tests/workcheck/ at the config
+repo root); if you edit one here, update those inlines in the same change.
+Exception to wiki provenance: BR-CODE is toolkit-native execution discipline (no wiki
+source); BR-CS is a curated subset of the C# Coding Standard wiki export.
 
-Cite rules by id (e.g. BR-GIT-5) in plans, reviews, and reports.
+Cite rules by id (e.g. BR-GIT-5) in plans, reviews, and reports. Read one section at a
+time (sed extraction — pattern in AGENTS.md), not the whole file.
 
 ## BR-WI — Work items (source: "EPIC/Feature/PBI title guidelines")
 - BR-WI-1: Epic = customer-facing product scope. Never a project, vessel, repository,
@@ -23,7 +26,10 @@ Cite rules by id (e.g. BR-GIT-5) in plans, reviews, and reports.
   (3) includes every layer needed for the demonstration?
 - BR-WI-4: PBI = technical breakdown of a Feature: clear contribution to the parent,
   bounded scope, independently reviewable, acceptance expectations present, ≈1 week, one
-  repository.
+  repository. Sizing anchors (default guidance, not a team-enforced limit): a Feature is
+  typically 2–6 PBIs; a PBI ≈1 week ⇒ roughly 2–5 plan phases producing one reviewable
+  diff. Outside the range: propose a split or merge and let the developer decide — never
+  split or combine work merely to hit the numbers.
 - BR-WI-5: Task = developer-owned implementation step, defined after picking up the PBI.
   In this workflow, Tasks are the phases of the PBI's plan file. Tasks never introduce
   new functional scope — scope growth means a new PBI.
@@ -44,7 +50,8 @@ Cite rules by id (e.g. BR-GIT-5) in plans, reviews, and reports.
 - BR-GIT-4: Push PBI/bugfix branches continuously (several times per day); they carry no
   policies.
 - BR-GIT-5: Every commit message starts with `#00000` and a space (the work-item id) —
-  regex `^#\d+ \S`. [MECH]
+  regex `^#\d+ \S`; the id must equal the branch's id and the plan's `work_item`. [MECH —
+  workcheck commit-msg cross-checks all three]
 - BR-GIT-6: Review ladder: PBI→feature PR = 1 developer reviewer — the code review
   happens HERE. Feature→main/maintenance PR = 1 developer (sanity check, no code review)
   + 1 tester (user tests, or informed sign-off). Bugfix PR = 1 developer first, then the
@@ -128,16 +135,88 @@ the developer approves:
 - BR-DOC-3: Every completed PBI has a release note, in BOTH the work item and the repo:
   `documentation/release-notes/<version>/pbi-00000.md`, where `<version>` is the repo's
   current release line, recorded as `version:` in the repo `AGENTS.md`. The changelog is
-  compiled from these when the Feature completes.
+  compiled from these when the Feature completes. [MECH — workcheck feature-gate]
 - BR-DOC-4: Back-end code is Doxygen-documented; the pipeline fails on Doxygen warnings.
 
 ## BR-REPO — Repositories and solutions (sources: "Git Repository Naming Standard", "C# Getting Started")
 - BR-REPO-1: Repo names: `domain.subdomain.content-descriptor`, lower-case hyphenated
   words per segment, ≤64 chars; project-specific repos prefixed with the PACE
-  configuration project number (e.g. `P1006243.apps.training.simulation`).
+  configuration project number (e.g. `P1006243.apps.training.simulation`). [MECH —
+  workcheck repo-name]
 - BR-REPO-2: One solution per repo under `sources\`; `Directory.Build.props` sets
   `RootNamespace` = `Rhodium.<Subdomain>.<ContentDescriptor>`; solution folders
   `AutomatedTests` and `DeploymentUnits`; project folders per the `Server.Services` /
   `Server.ClientSdk.*` conventions.
 - BR-REPO-3: Pipelines come from `apps.dev-tools.pipeline-templates`; Helm chart names
   derive from the repo name; SBOM (CycloneDX) per release via the templates.
+- BR-REPO-4: New applications target `TargetFramework` **net10.0** (maintainer-pinned
+  team LTS — update this value here when the team standard moves; never substitute the
+  model's own notion of "current LTS"). Existing applications keep their current target
+  framework unless an upgrade is explicitly part of the requested work, required by repo
+  standards, or specified by an approved ADR.
+
+## BR-CS — C# coding standard, curated subset (source: "C# Coding Standard" wiki export)
+Curated 2026-07-11: only rules clear, stable, and statable enough for agent execution
+and review. The full wiki remains the human source of truth — broader coding-standard
+review may still require human judgement; re-check quarterly with the rest of the digest.
+- BR-CS-1: Naming: PascalCase types/members/constants, camelCase locals/parameters,
+  `_camelCase` private fields, `I`-prefixed interfaces, `Async` suffix on async methods.
+- BR-CS-2: One public type per file, filename = type name; namespaces follow the folder
+  path under the `RootNamespace` (BR-REPO-2).
+- BR-CS-3: Nullable reference types stay enabled; never silence flow analysis with `!` —
+  when a guard method returns the validated value, assign and use that return value.
+- BR-CS-4: Public methods null-guard reference-type parameters at the boundary,
+  including delegates (`Func<>`/`Action<>`). Generic entity ids also guard
+  `default(TId)` via `EqualityComparer<TId>.Default.Equals(id, default!)` — value types
+  like `Guid.Empty` pass null checks but are invalid identities.
+- BR-CS-5: Property getters are cheap — no allocation, no I/O. Read-only collection
+  wrappers (`.AsReadOnly()`) are computed once in the constructor and cached.
+- BR-CS-6: In success/failure (discriminated) result types, variant-specific properties
+  throw `InvalidOperationException` on the wrong variant, backed by a nullable field —
+  never rely on an enum's silent default 0.
+- BR-CS-7: Exceptions: catch only what you handle; never swallow silently; rethrow with
+  `throw;` (preserve the stack); no exceptions for control flow.
+- BR-CS-8: Logging goes through the injected central logging abstraction with structured
+  message templates (no string interpolation in the template); no sensitive data (BR-SEC).
+- BR-CS-9: Async all the way: no `.Result` / `.Wait()` / `GetAwaiter().GetResult()`;
+  public async APIs accept a `CancellationToken` and pass it through.
+- BR-CS-10: Dependencies enter via constructor injection; no service locator, no `new`
+  for injectable services; lifetimes explicit — never capture a scoped service in a
+  singleton.
+- BR-CS-11: Public API changes are additive by default; a breaking change is legitimate
+  only when the plan declares that contract surface CHANGED (BR-CON-1).
+- BR-CS-12: Data access is parameterised (BR-SEC) and stays inside the data-access
+  boundary of the project layout; transactions are explicit at the unit-of-work boundary.
+- BR-CS-13: Public back-end APIs carry Doxygen comments describing behaviour, not
+  restating the signature (BR-DOC-4).
+- BR-CS-14: Prohibited: public mutable fields; `dynamic` without a recorded reason;
+  `DateTime.Now`/`UtcNow` in domain logic (inject `TimeProvider`); `Console.WriteLine`
+  in product code.
+
+## BR-CODE — execution discipline (toolkit-native; no wiki source)
+Pre-edit checklist for `/implement_plan`; citable by `/review_pr`.
+- BR-CODE-1: Before editing a file, read it fully plus its nearest tests and at least
+  one sibling doing something similar; match their patterns.
+- BR-CODE-2: Follow repository patterns over personal defaults — validation, error
+  handling, logging, configuration, DI, async, and cancellation are done the way the
+  surrounding code does them.
+- BR-CODE-3: Respect architecture and dependency boundaries (the plan's "Affected areas
+  and standards" names them); a boundary crossing is a mismatch, not an edit.
+- BR-CODE-4: Prefer the smallest correct implementation; no speculative abstractions,
+  no configurability nobody asked for.
+- BR-CODE-5: No new dependency without the third-party gate (BR-3P) plus Open-decision
+  approval.
+- BR-CODE-6: Public contracts (APIs, messages, schemas) are preserved unless the plan
+  explicitly declares them CHANGED (BR-CON-1).
+- BR-CODE-7: No placeholders, TODOs, fake/stub implementations, commented-out code, or
+  dead code in committed work.
+- BR-CODE-8: No unrelated cleanup — incidental reformatting/renames in touched files go
+  to the plan's Deviation log as flags, not edits.
+- BR-CODE-9: Tests assert behaviour a user or caller can observe;
+  construct-and-assert-not-null or call-and-assert-no-throw tests are not tests.
+- BR-CODE-10: Mock-only tests that verify the mock was called, with no behavioural
+  assertion, are rejected; prefer the test diamond (BR-TEST-1).
+- BR-CODE-11: Run the narrowest relevant check after each change; never claim a result
+  you did not run and read.
+- BR-CODE-12: Ambiguity (unclear convention, two plausible patterns) is reported as a
+  mismatch or Open decision — never resolved by inventing a convention.

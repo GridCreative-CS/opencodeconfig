@@ -18,7 +18,20 @@ Delegate to a subagent whenever a task would consume significant context without
 - **Any exploration requiring >3 file reads or >2 greps** → use `@investigator`.
 - **Any cross-service / cross-language concept mapping** → use `@architect`.
 - **Service-boundary questions (merge/split/extract)** → use `@boundaries`.
-- **Running tests or long-output commands where only the summary matters** → delegate via `@investigator` with a bash-only brief.
+- **Running tests or long-output commands where only the summary matters** → delegate via `@investigator` with a bash-only run-brief.
+
+Every delegation uses this brief shape — vague briefs produce vague reports:
+
+```text
+Question: <one focused question>
+Scope: <paths / keywords / branch to search>
+Return: <the exact fields the report must contain>
+Limits: ≤15 reads; snippets ≤10 lines.
+```
+
+Run-brief variant (test/coverage suites): `Run: <command>` → Return: command, exit code,
+totals (passed/failed/skipped), failing test names, artifact paths, final summary line
+quoted verbatim.
 
 Do NOT delegate:
 - Single-file edits you already have the context for.
@@ -27,11 +40,13 @@ Do NOT delegate:
 
 ## Output from subagents
 
-When a subagent returns, treat its summary as authoritative for the scope it covered. Do not re-read the same files it already read unless you need a specific hunk it didn't include.
+When a subagent report will feed a persisted artifact (research doc, plan, review), first spot-check it: read 2 of its cited `file:line` claims; a mismatch discredits that report — re-brief or correct before use. After the spot-check, treat its summary as authoritative for the scope it covered and do not re-read the same files it already read unless you need a specific hunk it didn't include.
 
 ## Model is local and limited
 
 The model running this session is local and sequential. Prefer one well-scoped tool call over many speculative ones. If you're about to read more than 3 files "to understand the lay of the land," stop and delegate to `@investigator` instead.
+
+Session hygiene: the committed plan carries all state (status, checkboxes, Evidence lines, Deviation log), so prefer fresh sessions at the loop's seams — one session to plan, one per 1–2 implementation phases, a fresh one for validation, a fresh one for review. Long sessions degrade output before the context window fills.
 
 ## Prefer Edit over Write
 
@@ -68,7 +83,13 @@ Azure DevOps access from this machine:
   ADO work-item id. Commit messages start with `#00000` followed by a space.
 - The `workcheck` tool validates branch names, commit messages, and plan gates. Trust its
   verdict over your own parsing.
+- The `workcheck` tool also provides: commit-id cross-checks, the plan gate, the PR
+  gate (last Validation section, anchored verdict), the feature gate, and repo-name
+  validation. Commands name the check to run at each gate.
 - The binding-rules digest (the enforceable subset of the team wiki standards) is at
-  `standards/binding-rules.md` inside the OpenCode config directory. Read it when a plan
-  gate triggers:
-  `bash -c 'cat "${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}/standards/binding-rules.md"'`
+  `standards/binding-rules.md` inside the OpenCode config directory. Never read the
+  whole file — extract only the section a step needs, replacing `BR-SEC` with the
+  wanted id:
+  `bash -c 'sed -n "/^## BR-SEC/,/^## BR-/p" "${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}/standards/binding-rules.md"'`
+  Worked examples live in `standards/examples/`; each planning command names the one
+  file to read at its decomposition step.

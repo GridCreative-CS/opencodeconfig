@@ -22,7 +22,7 @@ Do not confuse the two instruction layers (see the rule at the top of this file)
 
 ## How changes take effect
 
-There is no build, lint, or test step. OpenCode loads config and tools from the config dir on startup.
+There is no build or lint step; the only tests are the tool regression tests at `tests/workcheck/` (run them after touching `tools/*.ts` or the plan/validation templates). OpenCode loads config and tools from the config dir on startup.
 - After editing `opencode.json`, `tui.json`, `AGENTS.md`, or any `agents/*.md` or `tools/*.ts`, **restart OpenCode** to pick up the change.
 - `tools/list.ts` is TypeScript executed directly by OpenCode's Bun runtime — no compile step, no `node_modules`. Custom tools must stay **dependency-free** (Node built-ins only); `node_modules/`, `package.json`, and lockfiles are gitignored because OpenCode vendors deps into the config dir on demand and these tools need none.
 
@@ -38,7 +38,7 @@ The model is a **local, sequential LLM** (`nvidia/Qwen3.6-35B-A3B-NVFP4` served 
 
 2. **Edit-over-Write and heredoc-for-config rules** (`AGENTS.md`). The local runtime's tool-call parser mangles dense special-character payloads (XML/JSON/YAML), surfacing as `Invalid input: expected string, received undefined` on the `content` field, or silent truncation of large Write calls. Hence: prefer Edit's small hunks; write heavy-syntax files via `bash` quoted heredocs. This guidance exists because of the model, not as generic style — keep it if you touch `AGENTS.md`.
 
-3. **The custom `list` tool** (`tools/list.ts`). OpenCode has no built-in `list`/`ls` tool, but the local Qwen models keep emitting calls to one (first observed with the previously-served Qwen3-Coder-Next). This tool satisfies those calls. The convention for any tool here: a default export object with `description` + `args` + `execute(args, ctx)`; the **filename becomes the tool id**; resolve relative paths against `ctx.directory`. `tools/workcheck.ts` follows the same convention and provides deterministic work-item checks (branch names, `#00000` commit messages, plan gates) — the workflow commands rely on its PASS/FAIL verdicts, and its regexes are documented in `opencode/standards/binding-rules.md` (the master copy; update both together).
+3. **The custom `list` tool** (`tools/list.ts`). OpenCode has no built-in `list`/`ls` tool, but the local Qwen models keep emitting calls to one (first observed with the previously-served Qwen3-Coder-Next). This tool satisfies those calls. The convention for any tool here: a default export object with `description` + `args` + `execute(args, ctx)`; the **filename becomes the tool id**; resolve relative paths against `ctx.directory`. `tools/workcheck.ts` follows the same convention and provides deterministic work-item checks (branch names, `#00000` commit messages with id-vs-branch/plan cross-checks, the plan gate, the PR gate on the *last* Validation section, the feature completeness gate, repo names, and an unfilled-placeholder scan) — the workflow commands rely on its PASS/FAIL verdicts, and its regexes are documented in `opencode/standards/binding-rules.md` (the master copy; update both together). Regression tests live at `tests/workcheck/` in this repo, deliberately outside `opencode/` so OpenCode never loads them (`node --test tests/workcheck/*.test.mjs`, Node 22.18+); the fixture plans there mirror the templates in `opencode/commands/` — when changing the tool or a plan/validation template, update the fixtures in the same change and keep the tests green.
 
 ## Known gotcha
 

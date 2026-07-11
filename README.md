@@ -9,9 +9,11 @@ opencode/
 ├── AGENTS.md         # global rules applied to every session
 ├── agents/           # read-only subagents: investigator, architect, boundaries
 ├── commands/         # workflow slash commands (see table below)
-├── standards/        # binding-rules.md — agent-readable digest of the team's binding rules
+├── standards/        # binding-rules.md (agent-readable digest) + examples/ (worked examples read on demand)
 └── tools/            # custom tools (list.ts, workcheck.ts)
 ```
+
+Regression tests for the tools live at `tests/workcheck/` in this repo (outside `opencode/`, so OpenCode never loads them): `node --test tests/workcheck/*.test.mjs` (Node 22.18+/24 LTS, no dependencies).
 
 "Using" this repo means making OpenCode load the contents of `opencode/` as its global config. There are three ways to do that, below.
 
@@ -111,7 +113,7 @@ Launch `opencode` and confirm:
 - The **tokyonight** theme is applied.
 - The local model is selected (or change it with `/models`).
 - The subagents `@investigator`, `@architect`, and `@boundaries` are available.
-- The custom `list` and `workcheck` tools work (`list` satisfies `ls`-style tool calls; `workcheck` validates branch names, commit messages, and plan gates).
+- The custom `list` and `workcheck` tools work (`list` satisfies `ls`-style tool calls, capped at 200 entries; `workcheck` validates branch names, commit messages including the id-vs-branch/plan cross-check, the plan gate, the PR gate on the last Validation section, the feature completeness gate, and repo names).
 
 Restart OpenCode after any change to `opencode.json`, `tui.json`, `AGENTS.md`, or any file under `agents/` or `tools/` — config and tools are loaded at startup.
 
@@ -155,24 +157,47 @@ A bad line of code costs a few lines; a bad plan costs hundreds; bad research co
 
 ### Workflow commands (`opencode/commands/`)
 
-Type these as slash commands in OpenCode (e.g. `/create_plan add rate limiting`). They chain into a research → plan → implement → validate loop, each writing to disk so the working context stays lean:
+Type these as slash commands in OpenCode (e.g. `/create_plan add rate limiting`). They chain into a research → plan → implement → validate loop; every step that produces durable state writes it to disk (research docs, plans, the adopted-decomposition record) so the working context stays lean — only `/plan_feature`'s breakdown proposal itself stays session output, because Azure DevOps is the sole backlog:
 
 | Command | What it does |
 | --- | --- |
-| `/research_codebase [id] <question>` | Maps how the code works *today* via read-only subagents; writes findings to `research/<date>[-feature-<id>]-<slug>.md`. Proposes no changes. |
-| `/plan_feature <id> <pasted description>` | Verticality-checks a Feature and proposes its PBI breakdown as session output for Azure DevOps; creates `feature/<id>-<slug>`. |
-| `/create_plan <pbi-id> <pasted PBI>` | Researches, then writes a phased, gated plan to `plans/pbi-<id>-<slug>.md` on `pbi/<id>-<slug>`. Phases are the PBI's Tasks. |
-| `/implement_plan [plan] [--force "…"]` | Executes an **approved** plan phase by phase; refuses while `status ≠ approved` or Open decisions remain (override is recorded in the plan). |
-| `/validate_plan [plan]` | Evidence-based PASS/FAIL appended to the plan: tests, coverage vs 80/80, gate checklists, acceptance→evidence map, tester handoff. |
-| `/commit [hint]` | Atomic commits, each `#<id>`-prefixed (id from plan/branch), written as you, no AI attribution. |
-| `/prepare_pr [feature <id>]` | Paste-ready Azure DevOps PR content (title, description, evidence, release note, policy + merge-through reminders). Refuses without a validation PASS. |
-| `/debug <problem>` | Read-only root-cause investigation; Bug-work-item-shaped report with branch impact and a fix-tier suggestion. |
-| `/plan_bugfix <bug-id> <target> <report>` | Tier B mini-plan (fix approach, regression test, release note) on `bugfix/<id>-<slug>`. Same approval gate as `/create_plan`. |
-| `/review_pr <branch> [target]` | Checks a PR branch out in a worktree and reviews it read-only — scope vs plan, C# Coding Standard rule ids, secure-coding checklist, tests. |
-| `/bootstrap_repo` | Scaffolds a new C# application repo to the team standard: solution, `Directory.Build.props`, test projects, pipeline, docs, repo `AGENTS.md`. |
+| `/research_codebase [id] <question>` | Maps how the code works *today* via read-only subagents (spot-checking their citations); writes findings to `research/<date>[-feature-<id>]-<slug>.md` and commits them on work branches. Proposes no changes. |
+| `/plan_feature <id> <pasted description>` | Verticality-checks a Feature (evidence per answer) and proposes its PBI breakdown as session output for Azure DevOps; creates `feature/<id>-<slug>`; records the adopted decomposition + acceptance criteria in the Feature research doc (a design record, not a backlog). |
+| `/create_plan <pbi-id> <pasted PBI>` | Researches, then writes a phased, gated plan to `plans/pbi-<id>-<slug>.md` on `pbi/<id>-<slug>`. Phases are the PBI's Tasks, carry their own tests, and map to every acceptance expectation; gate answers carry one line of evidence each. |
+| `/implement_plan [plan] [--force "…"]` | Executes an **approved** plan phase by phase after a green-baseline check; refuses while the plan gate fails (override is recorded in the plan). Fresh session per 1–2 phases is the recommended cadence. |
+| `/validate_plan [plan]` | Adversarial, evidence-based verdict appended to the plan — `PASS` / `PASS WITH FOLLOW-UP` / `FAIL`; a check that was not run is a FAIL. Tests, coverage vs 80/80, gate re-examination against the diff, acceptance→evidence map with revert answers, tester handoff. |
+| `/commit [hint]` | Atomic commits, each `#<id>`-prefixed; `workcheck` cross-checks the id against the branch and plan. Written as you, no AI attribution. |
+| `/prepare_pr [--accept-gap "…"] [feature <id>]` | Paste-ready Azure DevOps PR content. Hard-gated by `workcheck`: last Validation verdict must pass; a FAIL passes only via a recorded `--accept-gap` entry in the plan. Feature mode runs the `feature-gate` against the ADO child-id list. |
+| `/debug <problem>` | Read-only root-cause investigation; Bug-work-item-shaped report with fetched-git branch impact and a fix-tier suggestion; prints the Tier A evidence-note skeleton when Tier A applies. |
+| `/plan_bugfix <bug-id> <target> <report>` | Tier B mini-plan on `bugfix/<id>-<slug>` off the freshly fetched target — two structural phases (red regression test, then fix). Same approval gate as `/create_plan`. |
+| `/review_pr <branch> [target]` | Checks a PR branch out in a worktree (fresh session) and reviews it read-only — scope vs plan, digest rule ids (BR-CS/BR-CODE — never invented wiki ids), all six gates re-derived, secure-coding checklist, test meaningfulness. Findings carry severity + remediation. |
+| `/bootstrap_repo [baseline]` | Scaffolds a new C# application repo to the team standard: solution, `Directory.Build.props` (TFM pinned in the digest), test projects, pipeline, docs, repo `AGENTS.md`. Project stubs only from a pasted architecture baseline — otherwise it skips them rather than guess. |
 
 Three delivery paths, one loop:
 
-- **New Feature (existing app):** `/research_codebase` → `/plan_feature` → *(create PBIs in ADO)* → per PBI: `/create_plan` → *(review; set `status: approved`)* → `/implement_plan` → `/validate_plan` → `/commit` → `/prepare_pr` → *(PR in ADO)* → feature-level `/prepare_pr feature <id>`.
-- **Bug fix:** `/debug` → *(tier + target branch)* → `/plan_bugfix` (Tier B) or direct fix with a regression test (Tier A) → `/validate_plan` → `/commit` → `/prepare_pr`.
+- **New Feature (existing app):** `/research_codebase` → `/plan_feature` → *(create PBIs in ADO; ids recorded in the research doc)* → per PBI: `/create_plan` → *(review; set `status: approved`)* → `/implement_plan` → `/validate_plan` → `/commit` → `/prepare_pr` → *(PR in ADO)* → feature-level `/prepare_pr feature <id>`.
+- **Bug fix (Tier B):** `/debug` → *(tier + target branch)* → `/plan_bugfix` → *(approve)* → `/implement_plan` (red, then green) → `/validate_plan` → `/commit` → `/prepare_pr`.
+- **Bug fix (Tier A — manual by design, no plan):** `/debug` prints the evidence-note skeleton → the developer branches `bugfix/<id>-<slug>`, writes the regression test red, fixes to green, runs the suite, uses `/commit`, and prepares the PR **manually**, pasting the filled evidence note (fix, red→green quotes, suite line, coverage, release note) into the Bug and the PR. `/validate_plan` and `/prepare_pr` do not apply — they require a plan.
 - **Greenfield:** `/bootstrap_repo` → walking-skeleton Feature via `/plan_feature` → converge on the Feature path.
+
+Session hygiene: the committed plan carries all state, so run the loop across fresh sessions — one to plan, one per 1–2 implementation phases, a fresh one for validation, a fresh one (ideally another person's) for review.
+
+### Glossary
+
+| Term | Meaning |
+| --- | --- |
+| **ADO** | Azure DevOps — the work-item tracker; the **only** backlog (the repo never hosts a second one). |
+| **Epic → Feature → PBI → Task** | The ADO work-item hierarchy. A **Feature** is an independently testable vertical slice of an Epic; a **PBI** (Product Backlog Item) is a ≈1-week technical breakdown of a Feature; **Tasks** are the phases of the PBI's plan file. |
+| **Vertical / horizontal** | Vertical = observable behaviour through the public interface, spanning every layer needed. Horizontal = a single technical layer ("backend only", "data layer") — rejected as a Feature. |
+| **Plan** | The committed markdown file (`plans/pbi-…` / `plans/bug-…`) that carries phases, gates, status, and validation evidence — the single state carrier of the loop. |
+| **Gate** | A yes/no plan question (security, third-party, contracts, docs, multi-version, new-repo); *yes* pulls that topic's checklist into the plan. |
+| **BR-id** | A rule id (e.g. `BR-GIT-5`) from `opencode/standards/binding-rules.md`, the agent-readable digest of the team's binding rules. `BR-CS` = curated C# coding-standard subset; `BR-CODE` = toolkit-native coding discipline. |
+| **`workcheck`** | The custom tool running the deterministic checks (branch, commit-msg, plan-gate, pr-gate, feature-gate, repo-name); its PASS/FAIL verdict is final. |
+| **Verdict tokens** | `/validate_plan` ends in exactly one of `PASS` / `PASS WITH FOLLOW-UP` (proven, only non-blocking gaps with owners + work items) / `FAIL` (a check failed **or was not run**). |
+| **Accepted gap** | A recorded, dated exception (`/prepare_pr --accept-gap`) that lets a FAIL verdict pass the PR gate — the audit trail stays in the plan. |
+| **Tier A / Tier B** | Bug sizes. Tier A = trivial, no plan, manual PR with the evidence note from `/debug`. Tier B = normal, gets a two-phase (red test → green fix) mini-plan. |
+| **Red → green** | The regression test is committed failing first (red) to prove it detects the defect, then the fix makes it pass (green). |
+| **Merge-through** | A maintenance fix flows forward: `maintenance/x.y` → newer maintenance branches → `main`, one PR per merge — never backward. |
+| **Given/When/Then** | The BDD phrasing for acceptance criteria, executable as **Reqnroll** scenarios (the .NET BDD framework) through the application's public interface. |
+| **Walking skeleton** | The first greenfield Feature: the thinnest end-to-end slice through every layer (message in → persisted state → observable result). |
+| **TFM** | Target Framework Moniker — the .NET version in `Directory.Build.props`; pinned in the digest (BR-REPO-4), never taken from model memory. |
