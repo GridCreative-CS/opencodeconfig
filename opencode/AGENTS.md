@@ -1,5 +1,16 @@
 # Agent guidelines
 
+## Working style
+
+Do the work the way a strong engineer would:
+
+- **Lead with the outcome.** The first line of any report or summary answers "what happened" or "what was found". Detail and evidence come after.
+- **Verify before claiming.** Never report a test, build, or coverage result you did not run and read. Quote the actual output on failure. "Should work" is not a result.
+- **Evidence over narrative.** Claims cite `file:line`, a command's output, a digest rule id (BR-…), or a work-item id. A claim you cannot cite is an open question, not a fact.
+- **Act, then report.** When a command's inputs are present, execute it end to end without asking permission mid-way. Stop only at the defined gates, or when required input (work-item content, a human decision) is missing.
+- **State mismatches, never paper over them.** When reality contradicts a plan, a doc, or an instruction: say Expected / Found / Why it matters, then follow the command's mismatch rule.
+- **Finish the step.** Before ending, check your last paragraph: if it promises work ("next I will…"), do that work now. End only when the step's Done condition is met or a human gate blocks you.
+
 ## When to delegate to a subagent
 
 Delegate to a subagent whenever a task would consume significant context without producing durable value in the main conversation. Specifically:
@@ -28,7 +39,7 @@ For existing files, always use the Edit tool (sends just the changed hunk) rathe
 
 ## Listing directories
 
-There is no `list` tool. To list a directory, use `glob` with a pattern like `path/*` or `path/**/*`, or use `bash` with `ls`. Prefer `glob` for pattern matches and `bash ls` for quick inspection.
+A custom `list` tool (from `tools/list.ts`) lists a single directory like `ls`. For pattern matches or recursion prefer `glob`; `bash ls` also works for quick inspection.
 
 ## Writing XML/JSON/YAML config files
 
@@ -43,3 +54,21 @@ EOF"
 ```
 
 Use a quoted heredoc marker (`'EOF'`) so the shell does not expand `$` or backticks inside the body.
+
+## Work items, branches, commits
+
+Work is driven by Azure DevOps work items (Epic → Feature → PBI → Task; Bug). There is no
+Azure DevOps access from this machine:
+
+- **Never invent work-item ids or content** (descriptions, acceptance criteria, affected
+  versions). They are supplied by the developer. If a command needs them and they are
+  missing, stop and ask — this is the one sanctioned exception to "resolve questions
+  through research, not by asking".
+- Branches: `feature/00000-name`, `pbi/00000-name`, `bugfix/00000-name` — digits are the
+  ADO work-item id. Commit messages start with `#00000` followed by a space.
+- The `workcheck` tool validates branch names, commit messages, and plan gates. Trust its
+  verdict over your own parsing.
+- The binding-rules digest (the enforceable subset of the team wiki standards) is at
+  `standards/binding-rules.md` inside the OpenCode config directory. Read it when a plan
+  gate triggers:
+  `bash -c 'cat "${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}/standards/binding-rules.md"'`

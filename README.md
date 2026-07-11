@@ -8,13 +8,15 @@ opencode/
 ├── tui.json          # theme (tokyonight)
 ├── AGENTS.md         # global rules applied to every session
 ├── agents/           # read-only subagents: investigator, architect, boundaries
-└── tools/            # custom tools (list.ts)
+├── commands/         # workflow slash commands (see table below)
+├── standards/        # binding-rules.md — agent-readable digest of the team's binding rules
+└── tools/            # custom tools (list.ts, workcheck.ts)
 ```
 
 "Using" this repo means making OpenCode load the contents of `opencode/` as its global config. There are three ways to do that, below.
 
 > [!IMPORTANT]
-> This config targets a **local vLLM server** on an NVIDIA DGX Spark (`192.168.0.5:8000`, OpenAI-compatible; see [spark_model_installation_instructions.md](spark_model_installation_instructions.md)) and **disables every cloud provider**. Out of the box it only works if that machine is reachable and serving one of the two models — `nvidia/Qwen3.6-35B-A3B-NVFP4` (the default) or `nvidia/Qwen3.6-27B-NVFP4`, **one at a time** — see [The two local models](#the-two-local-models). To use a different model/provider, edit `opencode/opencode.json` (each model id appears in three places).
+> This config targets a **local vLLM server** on an NVIDIA DGX Spark (`192.168.0.5:8000`, OpenAI-compatible; see [spark_model_installation_instructions.md](spark_model_installation_instructions.md)) and **disables every cloud provider**. Out of the box it only works if that machine is reachable and serving one of the two models — `nvidia/Qwen3.6-35B-A3B-NVFP4` (the default) or `nvidia/Qwen3.6-27B-NVFP4`, **one at a time** — see [The two local models](#the-two-local-models). To use a different model/provider, edit `opencode/opencode.json` (each model id appears in two places).
 
 ## Prerequisites
 
@@ -109,7 +111,7 @@ Launch `opencode` and confirm:
 - The **tokyonight** theme is applied.
 - The local model is selected (or change it with `/models`).
 - The subagents `@investigator`, `@architect`, and `@boundaries` are available.
-- The custom `list` tool works (it satisfies `ls`-style tool calls).
+- The custom `list` and `workcheck` tools work (`list` satisfies `ls`-style tool calls; `workcheck` validates branch names, commit messages, and plan gates).
 
 Restart OpenCode after any change to `opencode.json`, `tui.json`, `AGENTS.md`, or any file under `agents/` or `tools/` — config and tools are loaded at startup.
 
@@ -129,7 +131,7 @@ To use the 27B:
 - **One-off, non-interactive:** `opencode run -m localllm27b/nvidia/Qwen3.6-27B-NVFP4 "your prompt"`
 - **As the default:** set `model` (and `small_model`) in `opencode.json` to `localllm27b/nvidia/Qwen3.6-27B-NVFP4` and restart OpenCode.
 
-The subagents (`agents/*.md`) pin their own model in frontmatter — currently the 35B — so they only work while the Spark serves the 35B; switch back (or repoint them) before using them.
+The subagents (`agents/*.md`) do not pin a model — they inherit the session's model, so switching the Spark between the 35B and 27B needs no agent edits. The model id still appears in two places in `opencode.json` (the provider's `models` key and the top-level `model`/`small_model`).
 
 ## Updating
 
@@ -157,12 +159,20 @@ Type these as slash commands in OpenCode (e.g. `/create_plan add rate limiting`)
 
 | Command | What it does |
 | --- | --- |
-| `/research_codebase <question>` | Maps how the code works *today* via read-only subagents; writes findings to `research/<date>-<slug>.md`. Proposes no changes. |
-| `/create_plan <task \| ticket-path>` | Researches, then writes a phased, testable plan to `plans/<date>-<slug>.md`. Resolves open questions itself rather than asking. |
-| `/implement_plan [plan-path]` | Executes a plan phase by phase (newest in `plans/` if omitted), running the repo's checks and ticking off items as it goes. |
-| `/validate_plan [plan-path]` | Verifies an implemented plan against its success criteria; reports each phase done / partial / missing. |
-| `/debug <problem>` | Read-only root-cause investigation from git state, logs, and code. Reports cause + next steps; makes no edits. |
-| `/local_review <user:branch>` | Checks out a colleague's branch in a git worktree and installs deps for local review. |
-| `/commit [hint]` | Groups the session's changes into focused, atomic commits, with messages written as you (no AI attribution). |
+| `/research_codebase [id] <question>` | Maps how the code works *today* via read-only subagents; writes findings to `research/<date>[-feature-<id>]-<slug>.md`. Proposes no changes. |
+| `/plan_feature <id> <pasted description>` | Verticality-checks a Feature and proposes its PBI breakdown as session output for Azure DevOps; creates `feature/<id>-<slug>`. |
+| `/create_plan <pbi-id> <pasted PBI>` | Researches, then writes a phased, gated plan to `plans/pbi-<id>-<slug>.md` on `pbi/<id>-<slug>`. Phases are the PBI's Tasks. |
+| `/implement_plan [plan] [--force "…"]` | Executes an **approved** plan phase by phase; refuses while `status ≠ approved` or Open decisions remain (override is recorded in the plan). |
+| `/validate_plan [plan]` | Evidence-based PASS/FAIL appended to the plan: tests, coverage vs 80/80, gate checklists, acceptance→evidence map, tester handoff. |
+| `/commit [hint]` | Atomic commits, each `#<id>`-prefixed (id from plan/branch), written as you, no AI attribution. |
+| `/prepare_pr [feature <id>]` | Paste-ready Azure DevOps PR content (title, description, evidence, release note, policy + merge-through reminders). Refuses without a validation PASS. |
+| `/debug <problem>` | Read-only root-cause investigation; Bug-work-item-shaped report with branch impact and a fix-tier suggestion. |
+| `/plan_bugfix <bug-id> <target> <report>` | Tier B mini-plan (fix approach, regression test, release note) on `bugfix/<id>-<slug>`. Same approval gate as `/create_plan`. |
+| `/review_pr <branch> [target]` | Checks a PR branch out in a worktree and reviews it read-only — scope vs plan, C# Coding Standard rule ids, secure-coding checklist, tests. |
+| `/bootstrap_repo` | Scaffolds a new C# application repo to the team standard: solution, `Directory.Build.props`, test projects, pipeline, docs, repo `AGENTS.md`. |
 
-Typical loop: `/research_codebase` → `/create_plan` → *(review the plan)* → `/implement_plan` → `/validate_plan` → `/commit`.
+Three delivery paths, one loop:
+
+- **New Feature (existing app):** `/research_codebase` → `/plan_feature` → *(create PBIs in ADO)* → per PBI: `/create_plan` → *(review; set `status: approved`)* → `/implement_plan` → `/validate_plan` → `/commit` → `/prepare_pr` → *(PR in ADO)* → feature-level `/prepare_pr feature <id>`.
+- **Bug fix:** `/debug` → *(tier + target branch)* → `/plan_bugfix` (Tier B) or direct fix with a regression test (Tier A) → `/validate_plan` → `/commit` → `/prepare_pr`.
+- **Greenfield:** `/bootstrap_repo` → walking-skeleton Feature via `/plan_feature` → converge on the Feature path.

@@ -1,7 +1,6 @@
 ---
 description: Use this agent to evaluate service boundaries — whether to merge, split, or extract services. Good for questions like "should we merge services X and Y" or "what would it cost to pull auth out of the monolith". Returns a coupling analysis and a ranked recommendation. Read-only.
 mode: subagent
-model: localllm/nvidia/Qwen3.6-35B-A3B-NVFP4
 temperature: 0.2
 permission:
   edit: deny
