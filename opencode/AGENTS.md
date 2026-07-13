@@ -81,6 +81,10 @@ Azure DevOps access from this machine:
   through research, not by asking".
 - Branches: `feature/00000-name`, `pbi/00000-name`, `bugfix/00000-name` — digits are the
   ADO work-item id. Commit messages start with `#00000` followed by a space.
+- `commit_mode` in the repo `AGENTS.md` controls whether the model executes commits or
+  prepares them for you. Default (key absent or any value other than `model`): `human` —
+  the model stages files and prints the ready `git commit -m` commands for you to run.
+  Set `commit_mode: model` to let the model execute commits itself.
 - The `workcheck` tool validates branch names, commit messages, and plan gates. Trust its
   verdict over your own parsing.
 - The `workcheck` tool also provides: commit-id cross-checks, the plan gate, the PR

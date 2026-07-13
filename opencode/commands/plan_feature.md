@@ -21,7 +21,7 @@ Steps:
 5. Propose the PBI decomposition. Every PBI: contributes recognisably to the Feature (one line); one repository, sizing per BR-WI-4's anchors (≈1 week ⇒ 2–5 plan phases, one reviewable diff); independently reviewable; acceptance expectations as Given/When/Then or measurable, "(proposal)"-marked where drafted. Technical enablers become PBIs of this Feature with a one-line justification tying them to observable behaviour — never standalone "infrastructure" Features. Too big or two repos → split, or challenge the Feature.
 6. Check every proposed title against the three title checks (product scope, work scope, recognisable end) — one line of evidence each.
 7. Create the feature branch if missing:
-   `git checkout -b feature/<id>-<short-kebab-slug> <main, or maintenance/x.y — ask if unclear>`
+   `git checkout -b feature/<id>-<short-kebab-slug> <origin/main, or maintenance/x.y — ask if unclear>`
    then confirm with the `workcheck` tool (`check: "branch"`).
 8. Emit the proposal (session output — all nine elements):
 
@@ -47,7 +47,7 @@ Outcome: <customer/operational outcome, one line>
 - <anything horizontal, >1 week, >1 repo, or unclear — with the suggested split>
 ```
 
-9. When the developer adopts the breakdown: append this record to the Feature research doc (Edit; British English) and commit it on the feature branch (`#<id> Record adopted decomposition for <title>`):
+9. When the developer adopts the breakdown: append this record to the Feature research doc (Edit; British English) and, respecting `commit_mode` from the repo `AGENTS.md` (default `human` when absent), either execute the commit (`model`) or stage the file and print the ready command (`human`): `#<id> Record adopted decomposition for <title>`:
 
 ```markdown
 ## Adopted Feature decomposition — <date>
@@ -60,6 +60,6 @@ Outcome: <customer/operational outcome, one line>
 ### Rejected alternatives / Assumptions
 ```
 
-10. When the developer reports the ADO PBI ids back: fill them into the record's PBI list and commit.
+10. When the developer reports the ADO PBI ids back: fill them into the record's PBI list and commit — respecting `commit_mode` as above.
 
 Done when: the proposal is emitted, the branch exists and passes `workcheck`, the adopted-decomposition record is committed, and the reported ids are recorded. This record is what `/prepare_pr feature <id>` later reads for criteria and child ids — do not skip step 9. Next: per PBI, `/create_plan <pbi-id> <pasted PBI>` on the feature branch.

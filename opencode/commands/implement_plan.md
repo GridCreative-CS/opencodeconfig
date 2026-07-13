@@ -26,7 +26,7 @@ Steps:
    - Material change (different approach, new functional scope, new dependency) → set `status` back to `draft`, add the issue to "## Open decisions", and stop — the plan returns to human review. New functional scope is a new PBI, never a bigger phase. A new dependency also flips `gates: third-party` to `yes`.
    Silent deviation is prohibited.
 4. After each phase, run that phase's Automated success criteria: narrow, directly relevant tests in-session with quiet flags; full suites, integration tests, or verbose failure analysis via `@investigator` with a run-brief (AGENTS.md). Tick items with Edit only when they pass and replace the phase's `Evidence: (pending)` with the quoted final summary line. Fix failures before moving on. Never claim a result you did not run and read.
-5. Commit as phases complete, following /commit's rules (`#<id>` prefix, atomic, specific files) — the PBI branch should be pushable several times a day.
+5. Commit as phases complete, following /commit's rules (`#<id>` prefix, atomic, specific files) and respecting `commit_mode` from the repo `AGENTS.md` (default `human` when the key is absent) — in `human` mode, stage the files and print the ready `git commit -m` commands for the human to run; in `model` mode, execute the commits. The PBI branch should be pushable several times a day.
 6. Session hygiene: after 1–2 phases, prefer ending the session and resuming fresh — the plan's checkboxes, Evidence lines, and Deviation log carry the state, and the gate re-runs on every start. Single-session runs stay allowed for small plans.
 
 Resume: plan path + first unchecked box + Deviation log = the complete state; re-run the gate, re-check the baseline, continue.
