@@ -41,6 +41,13 @@ export default {
       .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
       .sort((a, b) => a.localeCompare(b))
 
-    return [`${target} (${entries.length} entries):`, ...names].join("\n")
+    // Context frugality: never dump thousands of entries (node_modules, build output)
+    // into the session. Cap and tell the model how to narrow.
+    const CAP = 200
+    const shown = names.slice(0, CAP)
+    const omitted = names.length - shown.length
+    const lines = [`${target} (${entries.length} entries):`, ...shown]
+    if (omitted > 0) lines.push(`… +${omitted} more (narrow with the glob tool)`)
+    return lines.join("\n")
   },
 }

@@ -1,7 +1,6 @@
 ---
 description: Use this agent to map how a concept, protocol, or data structure is implemented across multiple services or languages in a distributed system. Good for questions like "how is the HLC timestamp represented in .NET vs Kotlin vs the browser" or "trace a command from gRPC entry to event store". Returns a cross-service map with representative citations. Read-only.
 mode: subagent
-model: localllm/nvidia/Qwen3.6-35B-A3B-NVFP4
 temperature: 0.2
 permission:
   edit: deny

@@ -22,7 +22,7 @@ Do not confuse the two instruction layers (see the rule at the top of this file)
 
 ## How changes take effect
 
-There is no build, lint, or test step. OpenCode loads config and tools from the config dir on startup.
+There is no build or lint step; the only tests are the tool regression tests at `tests/workcheck/` (run them after touching `tools/*.ts` or the plan/validation templates). OpenCode loads config and tools from the config dir on startup.
 - After editing `opencode.json`, `tui.json`, `AGENTS.md`, or any `agents/*.md` or `tools/*.ts`, **restart OpenCode** to pick up the change.
 - `tools/list.ts` is TypeScript executed directly by OpenCode's Bun runtime — no compile step, no `node_modules`. Custom tools must stay **dependency-free** (Node built-ins only); `node_modules/`, `package.json`, and lockfiles are gitignored because OpenCode vendors deps into the config dir on demand and these tools need none.
 
@@ -38,14 +38,15 @@ The model is a **local, sequential LLM** (`nvidia/Qwen3.6-35B-A3B-NVFP4` served 
 
 2. **Edit-over-Write and heredoc-for-config rules** (`AGENTS.md`). The local runtime's tool-call parser mangles dense special-character payloads (XML/JSON/YAML), surfacing as `Invalid input: expected string, received undefined` on the `content` field, or silent truncation of large Write calls. Hence: prefer Edit's small hunks; write heavy-syntax files via `bash` quoted heredocs. This guidance exists because of the model, not as generic style — keep it if you touch `AGENTS.md`.
 
-3. **The custom `list` tool** (`tools/list.ts`). OpenCode has no built-in `list`/`ls` tool, but the local Qwen models keep emitting calls to one (first observed with the previously-served Qwen3-Coder-Next). This tool satisfies those calls. The convention for any tool here: a default export object with `description` + `args` + `execute(args, ctx)`; the **filename becomes the tool id**; resolve relative paths against `ctx.directory`.
+3. **The custom `list` tool** (`tools/list.ts`). OpenCode has no built-in `list`/`ls` tool, but the local Qwen models keep emitting calls to one (first observed with the previously-served Qwen3-Coder-Next). This tool satisfies those calls. The convention for any tool here: a default export object with `description` + `args` + `execute(args, ctx)`; the **filename becomes the tool id**; resolve relative paths against `ctx.directory`. `tools/workcheck.ts` follows the same convention and provides deterministic work-item checks (branch names, `#00000` commit messages with id-vs-branch/plan cross-checks, the plan gate, the PR gate on the *last* Validation section, the feature completeness gate, repo names, and an unfilled-placeholder scan) — the workflow commands rely on its PASS/FAIL verdicts, and its regexes are documented in `opencode/standards/binding-rules.md` (the master copy; update both together). Regression tests live at `tests/workcheck/` in this repo, deliberately outside `opencode/` so OpenCode never loads them (`node --test tests/workcheck/*.test.mjs`, Node 22.18+); the fixture plans there mirror the templates in `opencode/commands/` — when changing the tool or a plan/validation template, update the fixtures in the same change and keep the tests green.
 
 ## Known gotcha
 
-The served model's name appears in **three places per provider**, and all must match what the vllm server actually serves — for an OpenAI-compatible provider, everything after the provider id (`localllm/`) is passed through to the server verbatim:
+The served model's name appears in **two places per provider**, and both must match what the vllm server actually serves — for an OpenAI-compatible provider, everything after the provider id (`localllm/`) is passed through to the server verbatim:
 
 1. the model key in the provider's `models` block in `opencode.json` (`nvidia/Qwen3.6-35B-A3B-NVFP4`),
-2. the top-level `model`/`small_model` (`localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`),
-3. each `agents/*.md` frontmatter (`model: localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`).
+2. the top-level `model`/`small_model` (`localllm/nvidia/Qwen3.6-35B-A3B-NVFP4`).
 
-If you change the served model, update all three sites — they desync silently (a stale id surfaces only as a model-not-found error at request time). The same rule applies to the second provider `localllm27b` (`nvidia/Qwen3.6-27B-NVFP4`, served alternately on the same `192.168.0.5:8000`), and to the untracked `local/` home overlay, whose ids must instead match the *home* server.
+If you change the served model, update both sites — they desync silently (a stale id surfaces only as a model-not-found error at request time). The same rule applies to the second provider `localllm27b` (`nvidia/Qwen3.6-27B-NVFP4`, served alternately on the same `192.168.0.5:8000`), and to the untracked `local/` home overlay, whose ids must instead match the *home* server.
+
+The `agents/*.md` files deliberately omit `model:` from their frontmatter so subagents inherit the session's model and keep working when the served model switches — do not reintroduce a pin when editing them.
